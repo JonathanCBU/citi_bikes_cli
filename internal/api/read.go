@@ -44,3 +44,11 @@ func ReadStationInfo() (*dto.StationInfoResponse, error) {
 	}
 	return obj, nil
 }
+
+func ReadStationStatus() (*dto.StationStatusResponse, error) {
+	obj, err := readFeed[dto.StationStatusResponse](dto.StationStatusUrl)
+	if err != nil {
+		return nil, err
+	}
+	return obj, nil
+}
