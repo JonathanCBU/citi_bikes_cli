@@ -13,7 +13,7 @@ const (
 )
 
 type GbfsType interface {
-	FeedsResponse | StationResponse
+	FeedsResponse | StationResponse | VehicleResponse
 }
 
 type GbfsTimestamp struct{ time.Time }
@@ -38,4 +38,5 @@ type GbfsResponse[T any] struct {
 	TTL         int           `json:"ttl"`
 	Version     string        `json:"version"`
 	Data        T             `json:"data"`
+	Url         string        `json:"-"`
 }

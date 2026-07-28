@@ -5,6 +5,8 @@ import (
 
 	"github.com/JonathanCBU/citi_bike_cli/internal/cli/feeds"
 	"github.com/JonathanCBU/citi_bike_cli/internal/cli/stations"
+	"github.com/JonathanCBU/citi_bike_cli/internal/cli/tui"
+	"github.com/JonathanCBU/citi_bike_cli/internal/cli/vehicles"
 	"github.com/spf13/cobra"
 )
 
@@ -19,4 +21,6 @@ func Execute() {
 func init() {
 	rootCmd.AddCommand(feeds.FeedsCommand())
 	rootCmd.AddCommand(stations.StationsCommand())
+	rootCmd.AddCommand(vehicles.VehiclesCommand())
+	rootCmd.AddCommand(tui.TuiCommand())
 }

@@ -34,6 +34,7 @@ func ReadGbfs() (*dto.FeedsResponse, error) {
 	if err != nil {
 		return nil, err
 	}
+	obj.Url = dto.FeedsUrl
 	return obj, nil
 }
 
@@ -42,6 +43,7 @@ func ReadStationInfo() (*dto.StationInfoResponse, error) {
 	if err != nil {
 		return nil, err
 	}
+	obj.Url = dto.StationInfoUrl
 	return obj, nil
 }
 
@@ -50,5 +52,15 @@ func ReadStationStatus() (*dto.StationStatusResponse, error) {
 	if err != nil {
 		return nil, err
 	}
+	obj.Url = dto.StationStatusUrl
+	return obj, nil
+}
+
+func ReadVehicleTypes() (*dto.VehicleTypesResponse, error) {
+	obj, err := readFeed[dto.VehicleTypesResponse](dto.VehicleTypesUrl)
+	if err != nil {
+		return nil, err
+	}
+	obj.Url = dto.VehicleTypesUrl
 	return obj, nil
 }

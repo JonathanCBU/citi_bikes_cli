@@ -39,31 +39,39 @@ func stationZonesCommand() error {
 }
 
 func stationZoneCommand(zone string) error {
-	stationInfo, err := api.ReadStationInfo()
-	if err != nil {
-		return err
-	}
-
-	infoMap, err := filterInfoByZone(*stationInfo, zone)
-	if err != nil {
-		return err
-	}
-
 	stationStatus, err := api.ReadStationStatus()
 	if err != nil {
 		return err
 	}
 
-	stationsMap, err := createStationsMap(*stationStatus, infoMap)
+	activeStations, err := ActiveStationStatusMap(stationStatus.Data.Stations)
 	if err != nil {
 		return err
 	}
 
-	for _, station := range stationsMap {
-		fmt.Printf("\t%s\n\t\tCap: %d\n\t\tBikes Available: %d\n\t\tDocks Available: %d\n\t\tDisabled Bikes: %d\n\n", station.Name, station.Capacity, station.NumVehiclesAvailable, station.NumDocksAvailable, station.NumVehiclesDisabled)
+	stationInfo, err := api.ReadStationInfo()
+	if err != nil {
+		return err
+	}
+
+	zoneInfo, err := InfoInZone(stationInfo.Data.Stations, zone)
+	if err != nil {
+		return err
+	}
+
+	details, err := EnrichStationDetails(zoneInfo, activeStations)
+	if err != nil {
+		return err
+	}
+
+	for _, station := range details {
+		fmt.Printf("%s\n\tCap: %d\n\tBikes: %d\n\tE-Bikes: %d\n\tDocks: %d\n\tDisabled Bikes: %d\n\tDisabled Docks: %d\n\n", station.Name, station.Capacity, station.NumBikesAvailable-station.NumEBikesAvailable, station.NumEBikesAvailable, station.NumDocksAvailable, station.NumBikesDisabled, station.NumDocksDisabled)
 	}
 
 	fmt.Printf("Zone: %s, Version: %s, TTL: %d, LastUpdated: %s\n\n", zone, stationInfo.Version, stationInfo.TTL, stationInfo.LastUpdated)
+
+	fmt.Printf("Stations Info data source: %s\n", stationInfo.Url)
+	fmt.Printf("Stations Status data source: %s\n", stationStatus.Url)
 
 	return nil
 }
