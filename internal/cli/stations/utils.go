@@ -8,9 +8,10 @@ import (
 )
 
 type (
-	InfoMapId    map[string]dto.StationInfo
-	StatusMapId  map[string]dto.StationStatus
-	DetailsMapId map[string]dto.StationDetails
+	InfoMapId      map[string]dto.StationInfo
+	StatusMapId    map[string]dto.StationStatus
+	DetailsMapId   map[string]dto.StationDetails
+	DetailsMapName map[string]dto.StationDetails
 )
 
 func ActiveStationStatusMap(statuses []dto.StationStatus) (StatusMapId, error) {
@@ -51,6 +52,26 @@ func EnrichStationDetails(info InfoMapId, status StatusMapId) (DetailsMapId, err
 	for id, i := range info {
 		if s, ok := status[id]; ok {
 			detailsMap[id] = dto.StationDetails{
+				StationID:          id,
+				Name:               i.Name,
+				LastReported:       s.LastReported,
+				Capacity:           i.Capacity,
+				NumDocksAvailable:  s.NumDocksAvailable,
+				NumDocksDisabled:   s.NumDocksDisabled,
+				NumBikesAvailable:  s.NumBikesAvailable,
+				NumBikesDisabled:   s.NumBikesDisabled,
+				NumEBikesAvailable: s.NumEBikesAvailable,
+			}
+		}
+	}
+	return detailsMap, nil
+}
+
+func GetDetailsNameMap(info InfoMapId, status StatusMapId) (DetailsMapName, error) {
+	detailsMap := make(DetailsMapName)
+	for id, i := range info {
+		if s, ok := status[id]; ok {
+			detailsMap[i.Name] = dto.StationDetails{
 				StationID:          id,
 				Name:               i.Name,
 				LastReported:       s.LastReported,

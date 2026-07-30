@@ -55,12 +55,3 @@ func ReadStationStatus() (*dto.StationStatusResponse, error) {
 	obj.Url = dto.StationStatusUrl
 	return obj, nil
 }
-
-func ReadVehicleTypes() (*dto.VehicleTypesResponse, error) {
-	obj, err := readFeed[dto.VehicleTypesResponse](dto.VehicleTypesUrl)
-	if err != nil {
-		return nil, err
-	}
-	obj.Url = dto.VehicleTypesUrl
-	return obj, nil
-}

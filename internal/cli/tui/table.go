@@ -107,16 +107,20 @@ func getTable(rows []table.Row) (TableModel, error) {
 		BorderStyle(lipgloss.NormalBorder()).
 		BorderForeground(lipgloss.Color("240")).
 		BorderBottom(true).
-		Bold(false)
+		Bold(false).
+		Padding(0, 0) // remove default horizontal padding
+	s.Cell = s.Cell.
+		Padding(0, 0) // remove default horizontal padding
 	s.Selected = s.Selected.
 		Foreground(lipgloss.Color("229")).
 		Background(lipgloss.Color("57")).
-		Bold(false)
+		Bold(false).
+		Padding(0, 0) // keep consistent with Cell
 	t.SetStyles(s)
 	return TableModel{table: t}, nil
 }
 
-func convertDetailsToRows(details stations.DetailsMapId) ([]table.Row, error) {
+func convertDetailsToRows(details stations.DetailsMapName) ([]table.Row, error) {
 	rows := make([]table.Row, 0, len(details))
 	for _, s := range details {
 		rows = append(rows, table.Row{s.Name, strconv.Itoa(s.Capacity), strconv.Itoa(s.NumBikesAvailable), strconv.Itoa(s.NumEBikesAvailable)})

@@ -13,7 +13,7 @@ const (
 )
 
 type GbfsType interface {
-	FeedsResponse | StationResponse | VehicleResponse
+	FeedsResponse | StationResponse
 }
 
 type GbfsTimestamp struct{ time.Time }
@@ -24,11 +24,7 @@ func (cd *GbfsTimestamp) UnmarshalJSON(b []byte) error {
 		return err
 	}
 
-	// If your epoch is in seconds, use time.Unix
 	cd.Time = time.Unix(timestamp, 0)
-
-	// Note: If your epoch is in MILLISECONDS instead, use:
-	// et.Time = time.UnixMilli(timestamp)
 
 	return nil
 }
