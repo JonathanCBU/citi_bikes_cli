@@ -4,8 +4,9 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/JonathanCBU/citi_bike_cli/internal/cli/stations"
+	"github.com/JonathanCBU/citi_bike_cli/internal/api"
 	"github.com/JonathanCBU/citi_bike_cli/internal/conf"
+	"github.com/JonathanCBU/citi_bike_cli/internal/station"
 )
 
 type tabKind int
@@ -25,7 +26,7 @@ const (
 type App struct {
 	config        *conf.Config
 	active        tabKind
-	stations      stations.DetailsMapName
+	stations      station.DetailsMap
 	statusBar     *statusBarData
 	table         TableModel
 	favorites     CardsModel
@@ -36,10 +37,18 @@ type App struct {
 func NewApp() (*App, error) {
 	config := conf.GetConfig()
 
-	details, headline, err := stations.DistillDetails(nil)
+	rawStatus, err := api.ReadStationStatus()
 	if err != nil {
 		return nil, err
 	}
+
+	rawInfo, err := api.ReadStationInfo()
+	if err != nil {
+		return nil, err
+	}
+
+	stationManager := station.NewStationManager(*rawInfo, *rawStatus, true, nil)
+	details := stationManager.MapByName
 
 	rows, err := convertDetailsToRows(details)
 	if err != nil {
@@ -73,7 +82,7 @@ func NewApp() (*App, error) {
 	}
 
 	statusBar := &statusBarData{
-		lastUpdated: headline.LastUpdated.Time,
+		lastUpdated: stationManager.Headline.LastUpdated,
 	}
 
 	return &App{
@@ -82,7 +91,7 @@ func NewApp() (*App, error) {
 		favorites: faves,
 		statusBar: statusBar,
 		active:    tabAllStations,
-		stations:  details,
+		stations:  stationManager.MapByName,
 	}, nil
 }
 
@@ -96,10 +105,18 @@ func (a *App) layout() {
 }
 
 func (a *App) refresh() error {
-	details, headline, err := stations.DistillDetails(nil)
+	rawStatus, err := api.ReadStationStatus()
 	if err != nil {
 		return err
 	}
+
+	rawInfo, err := api.ReadStationInfo()
+	if err != nil {
+		return err
+	}
+
+	stationManager := station.NewStationManager(*rawInfo, *rawStatus, true, nil)
+	details := stationManager.MapByName
 
 	rows, err := convertDetailsToRows(details)
 	if err != nil {
@@ -134,7 +151,7 @@ func (a *App) refresh() error {
 	a.table = table
 	a.favorites = faves
 	a.stations = details
-	a.statusBar.lastUpdated = headline.LastUpdated.Time
+	a.statusBar.lastUpdated = stationManager.Headline.LastUpdated
 
 	a.layout() // call layout on new tabs
 	return nil

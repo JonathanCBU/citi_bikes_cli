@@ -1,10 +1,9 @@
-package bcli
+package main
 
 import (
 	"os"
 
 	"github.com/JonathanCBU/citi_bike_cli/internal/cli/feeds"
-	"github.com/JonathanCBU/citi_bike_cli/internal/cli/stations"
 	"github.com/JonathanCBU/citi_bike_cli/internal/cli/tui"
 	"github.com/spf13/cobra"
 )
@@ -19,6 +18,11 @@ func Execute() {
 
 func init() {
 	rootCmd.AddCommand(feeds.FeedsCommand())
-	rootCmd.AddCommand(stations.StationsCommand())
 	rootCmd.AddCommand(tui.TuiCommand())
+}
+
+func main() {
+	if err := rootCmd.Execute(); err != nil {
+		os.Exit(1)
+	}
 }
