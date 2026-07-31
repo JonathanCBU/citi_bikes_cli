@@ -4,7 +4,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/JonathanCBU/citi_bike_cli/internal/api"
 	"github.com/JonathanCBU/citi_bike_cli/internal/cli/stations"
 	"github.com/JonathanCBU/citi_bike_cli/internal/conf"
 )
@@ -37,27 +36,7 @@ type App struct {
 func NewApp() (*App, error) {
 	config := conf.GetConfig()
 
-	stationStatus, err := api.ReadStationStatus()
-	if err != nil {
-		return nil, err
-	}
-
-	activeStations, err := stations.ActiveStationStatusMap(stationStatus.Data.Stations)
-	if err != nil {
-		return nil, err
-	}
-
-	stationInfo, err := api.ReadStationInfo()
-	if err != nil {
-		return nil, err
-	}
-
-	infoMap, err := stations.AllInfoMap(stationInfo.Data.Stations)
-	if err != nil {
-		return nil, err
-	}
-
-	details, err := stations.GetDetailsNameMap(infoMap, activeStations)
+	details, headline, err := stations.DistillDetails(nil)
 	if err != nil {
 		return nil, err
 	}
@@ -94,7 +73,7 @@ func NewApp() (*App, error) {
 	}
 
 	statusBar := &statusBarData{
-		lastUpdated: stationInfo.LastUpdated.Time,
+		lastUpdated: headline.LastUpdated.Time,
 	}
 
 	return &App{
@@ -117,27 +96,7 @@ func (a *App) layout() {
 }
 
 func (a *App) refresh() error {
-	stationStatus, err := api.ReadStationStatus()
-	if err != nil {
-		return err
-	}
-
-	activeStations, err := stations.ActiveStationStatusMap(stationStatus.Data.Stations)
-	if err != nil {
-		return err
-	}
-
-	stationInfo, err := api.ReadStationInfo()
-	if err != nil {
-		return err
-	}
-
-	infoMap, err := stations.AllInfoMap(stationInfo.Data.Stations)
-	if err != nil {
-		return err
-	}
-
-	details, err := stations.GetDetailsNameMap(infoMap, activeStations)
+	details, headline, err := stations.DistillDetails(nil)
 	if err != nil {
 		return err
 	}
@@ -175,7 +134,7 @@ func (a *App) refresh() error {
 	a.table = table
 	a.favorites = faves
 	a.stations = details
-	a.statusBar.lastUpdated = stationInfo.LastUpdated.Time
+	a.statusBar.lastUpdated = headline.LastUpdated.Time
 
 	a.layout() // call layout on new tabs
 	return nil

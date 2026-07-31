@@ -3,6 +3,7 @@ package stations
 import (
 	"fmt"
 
+	"github.com/JonathanCBU/citi_bike_cli/internal/api"
 	"github.com/JonathanCBU/citi_bike_cli/internal/api/dto"
 	"github.com/JonathanCBU/citi_bike_cli/internal/geo"
 )
@@ -85,4 +86,45 @@ func GetDetailsNameMap(info InfoMapId, status StatusMapId) (DetailsMapName, erro
 		}
 	}
 	return detailsMap, nil
+}
+
+func DistillDetails(zone *string) (DetailsMapName, *dto.StationsHeadline, error) {
+	status, err := api.ReadStationStatus()
+	if err != nil {
+		return nil, nil, err
+	}
+
+	active, err := ActiveStationStatusMap(status.Data.Stations)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	info, err := api.ReadStationInfo()
+	if err != nil {
+		return nil, nil, err
+	}
+
+	var infoMap InfoMapId
+	if zone != nil {
+		infoMap, err = InfoInZone(info.Data.Stations, *zone)
+		if err != nil {
+			return nil, nil, err
+		}
+	} else {
+		infoMap, err = AllInfoMap(info.Data.Stations)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+
+	details, err := GetDetailsNameMap(infoMap, active)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	headline := &dto.StationsHeadline{
+		LastUpdated: status.LastUpdated,
+	}
+
+	return details, headline, nil
 }

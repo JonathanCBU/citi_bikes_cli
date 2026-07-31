@@ -1,4 +1,4 @@
-package cmd
+package bcli
 
 import (
 	"os"
@@ -9,7 +9,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var rootCmd = &cobra.Command{Use: "myapp"}
+var rootCmd = &cobra.Command{Use: "bcli"}
 
 func Execute() {
 	if err := rootCmd.Execute(); err != nil {
