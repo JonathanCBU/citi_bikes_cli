@@ -13,7 +13,7 @@ type StatusManager struct {
 }
 
 func isActiveStatus(s dto.StationStatus) bool {
-	return s.IsInstalled == 0 || s.IsRenting == 0 || s.IsReturning == 0
+	return s.IsInstalled == 1 && s.IsRenting == 1 && s.IsReturning == 1
 }
 
 func mapStatusIds(data dto.StationStatusResponse) (StatusMapById, StatusMapById) {
