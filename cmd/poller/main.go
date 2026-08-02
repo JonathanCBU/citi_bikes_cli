@@ -1,0 +1,47 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"log"
+	"os"
+	"os/signal"
+	"time"
+
+	"github.com/JonathanCBU/citi_bike_cli/internal/api"
+	"github.com/JonathanCBU/citi_bike_cli/internal/cache"
+	"github.com/JonathanCBU/citi_bike_cli/internal/poller"
+	"github.com/JonathanCBU/citi_bike_cli/internal/station"
+)
+
+const (
+	pollInterval time.Duration = 3 * time.Minute
+)
+
+func main() {
+	cc, err := cache.NewCacheClient(os.Getenv("CACHE_ADDR"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer cc.Close()
+
+	rawStatus, err := api.ReadStationStatus()
+	if err != nil {
+		panic("Failed to read status")
+	}
+
+	rawInfo, err := api.ReadStationInfo()
+	if err != nil {
+		panic("Failed to read info")
+	}
+
+	manager := station.NewStationManager(*rawInfo, *rawStatus, true, nil)
+	poller := poller.NewPoller(cc, manager)
+
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer cancel()
+
+	if err := poller.Run(ctx, pollInterval); err != nil && !errors.Is(err, context.Canceled) {
+		log.Fatal(err)
+	}
+}

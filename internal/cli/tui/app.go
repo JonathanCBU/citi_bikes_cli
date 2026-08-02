@@ -1,10 +1,12 @@
 package tui
 
 import (
+	"context"
+	"fmt"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/JonathanCBU/citi_bike_cli/internal/api"
+	"github.com/JonathanCBU/citi_bike_cli/internal/cache"
 	"github.com/JonathanCBU/citi_bike_cli/internal/conf"
 	"github.com/JonathanCBU/citi_bike_cli/internal/station"
 )
@@ -25,74 +27,81 @@ const (
 
 type App struct {
 	config        *conf.Config
+	cache         *cache.CacheClient
 	active        tabKind
 	stations      station.DetailsMap
 	statusBar     *statusBarData
 	table         TableModel
 	favorites     CardsModel
-	lastUpdated   time.Time
 	width, height int
 }
 
-func NewApp() (*App, error) {
+func NewApp(cc *cache.CacheClient) (*App, error) {
 	config := conf.GetConfig()
 
-	rawStatus, err := api.ReadStationStatus()
+	ctx := context.Background()
+	details, headline, err := loadFromCache(ctx, cc)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("loading cached station data (is the poller running?): %w", err)
 	}
-
-	rawInfo, err := api.ReadStationInfo()
-	if err != nil {
-		return nil, err
-	}
-
-	stationManager := station.NewStationManager(*rawInfo, *rawStatus, true, nil)
-	details := stationManager.MapByName
 
 	rows, err := convertDetailsToRows(details)
 	if err != nil {
 		return nil, err
 	}
-
 	table, err := getTable(rows)
 	if err != nil {
 		return nil, err
 	}
 
-	var faveCards []CardStation
-
-	if config != nil {
-		faveCards = make([]CardStation, len(config.Favorites))
-		for idx, f := range config.Favorites {
-			if station, ok := details[f]; ok {
-				faveCards[idx] = CardStation{
-					Name:               f,
-					Capacity:           station.Capacity,
-					NumBikesAvailable:  station.NumBikesAvailable,
-					NumEBikesAvailable: station.NumEBikesAvailable,
-				}
-			}
-		}
-	}
-
+	faveCards := buildFaveCards(config, details)
 	faves, err := newCardsModel(faveCards)
 	if err != nil {
 		return nil, err
 	}
 
-	statusBar := &statusBarData{
-		lastUpdated: stationManager.Headline.LastUpdated,
-	}
-
 	return &App{
 		config:    config,
+		cache:     cc,
 		table:     table,
 		favorites: faves,
-		statusBar: statusBar,
-		active:    tabAllStations,
-		stations:  stationManager.MapByName,
+		statusBar: &statusBarData{
+			lastUpdated:   headline.LastUpdated,
+			lastRefreshed: headline.LastUpdated,
+		},
+		active:   tabAllStations,
+		stations: details,
 	}, nil
+}
+
+func loadFromCache(ctx context.Context, cc *cache.CacheClient) (station.DetailsMap, *station.StationsHeadline, error) {
+	var details station.DetailsMap
+	if err := cc.GetJSON(ctx, "station-details", &details); err != nil {
+		return nil, nil, err
+	}
+	var headline station.StationsHeadline
+	if err := cc.GetJSON(ctx, "station-headline", &headline); err != nil {
+		return nil, nil, err
+	}
+	return details, &headline, nil
+}
+
+func buildFaveCards(config *conf.Config, details station.DetailsMap) []CardStation {
+	var faveCards []CardStation
+	if config != nil {
+		faveCards = make([]CardStation, 0, len(config.Favorites))
+		for _, f := range config.Favorites {
+			if station, ok := details[f]; ok {
+				faveCards = append(faveCards, CardStation{
+					Name:               f,
+					Capacity:           station.Capacity,
+					NumBikesAvailable:  station.NumBikesAvailable,
+					NumEBikesAvailable: station.NumEBikesAvailable,
+				})
+			}
+		}
+	}
+	return faveCards
 }
 
 func (a App) Init() tea.Cmd { return nil }
@@ -105,45 +114,21 @@ func (a *App) layout() {
 }
 
 func (a *App) refresh() error {
-	rawStatus, err := api.ReadStationStatus()
+	details, headline, err := loadFromCache(context.Background(), a.cache)
 	if err != nil {
 		return err
 	}
-
-	rawInfo, err := api.ReadStationInfo()
-	if err != nil {
-		return err
-	}
-
-	stationManager := station.NewStationManager(*rawInfo, *rawStatus, true, nil)
-	details := stationManager.MapByName
 
 	rows, err := convertDetailsToRows(details)
 	if err != nil {
 		return err
 	}
-
 	table, err := getTable(rows)
 	if err != nil {
 		return err
 	}
 
-	var faveCards []CardStation
-	if a.config != nil {
-		faveCards = make([]CardStation, 0, len(a.config.Favorites))
-		for _, f := range a.config.Favorites {
-			if station, ok := details[f]; ok {
-				faveCards = append(faveCards, CardStation{
-					Name:               f,
-					Capacity:           station.Capacity,
-					NumBikesAvailable:  station.NumBikesAvailable,
-					NumEBikesAvailable: station.NumEBikesAvailable,
-				})
-			}
-		}
-	}
-
-	faves, err := newCardsModel(faveCards)
+	faves, err := newCardsModel(buildFaveCards(a.config, details))
 	if err != nil {
 		return err
 	}
@@ -151,9 +136,9 @@ func (a *App) refresh() error {
 	a.table = table
 	a.favorites = faves
 	a.stations = details
-	a.statusBar.lastUpdated = stationManager.Headline.LastUpdated
-
-	a.layout() // call layout on new tabs
+	a.statusBar.lastUpdated = headline.LastUpdated
+	a.statusBar.lastRefreshed = time.Now()
+	a.layout()
 	return nil
 }
 
