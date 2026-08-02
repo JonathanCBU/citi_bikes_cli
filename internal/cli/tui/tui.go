@@ -2,9 +2,11 @@ package tui
 
 import (
 	"fmt"
+	"log"
 	"os"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/JonathanCBU/citi_bike_cli/internal/cache"
 	"github.com/spf13/cobra"
 )
 
@@ -17,7 +19,13 @@ func TuiCommand() *cobra.Command {
 }
 
 func runTui(cmd *cobra.Command, args []string) error {
-	app, err := NewApp()
+	cc, err := cache.NewCacheClient(os.Getenv("CACHE_ADDR"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer cc.Close()
+
+	app, err := NewApp(cc)
 	if err != nil {
 		return err
 	}

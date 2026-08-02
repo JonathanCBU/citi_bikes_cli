@@ -6,7 +6,7 @@ import (
 	"charm.land/bubbles/v2/table"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/JonathanCBU/citi_bike_cli/internal/cli/stations"
+	"github.com/JonathanCBU/citi_bike_cli/internal/station"
 )
 
 type colSpec struct {
@@ -120,7 +120,7 @@ func getTable(rows []table.Row) (TableModel, error) {
 	return TableModel{table: t}, nil
 }
 
-func convertDetailsToRows(details stations.DetailsMapName) ([]table.Row, error) {
+func convertDetailsToRows(details station.DetailsMap) ([]table.Row, error) {
 	rows := make([]table.Row, 0, len(details))
 	for _, s := range details {
 		rows = append(rows, table.Row{s.Name, strconv.Itoa(s.Capacity), strconv.Itoa(s.NumBikesAvailable), strconv.Itoa(s.NumEBikesAvailable)})
