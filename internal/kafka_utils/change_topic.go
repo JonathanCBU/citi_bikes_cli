@@ -7,7 +7,7 @@ import (
 	"github.com/segmentio/kafka-go"
 )
 
-const changeTopicName CustomTopicType = "change"
+const ChangeTopicName TopicName = "change"
 
 type ChangeTopic struct {
 	Timestamp    time.Time `json:"timestamp"`
@@ -29,7 +29,6 @@ func (t *ChangeTopic) Prepare() (*kafka.Message, error) {
 	}
 
 	return &kafka.Message{
-		Topic: string(changeTopicName),
 		Key:   key,
 		Value: v,
 	}, nil

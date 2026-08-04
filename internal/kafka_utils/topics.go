@@ -17,7 +17,7 @@ type ICustomTopic interface {
 func GetTopicDefinitions() []kafka.TopicConfig {
 	return []kafka.TopicConfig{
 		{
-			Topic:             changeTopicName.ToString(),
+			Topic:             ChangeTopicName.ToString(),
 			NumPartitions:     1,
 			ReplicationFactor: 1,
 		},

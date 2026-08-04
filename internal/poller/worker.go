@@ -7,19 +7,28 @@ import (
 
 	"github.com/JonathanCBU/citi_bike_cli/internal/api"
 	"github.com/JonathanCBU/citi_bike_cli/internal/cache"
+	ku "github.com/JonathanCBU/citi_bike_cli/internal/kafka_utils"
 	"github.com/JonathanCBU/citi_bike_cli/internal/station"
 )
 
 type Poller struct {
-	cache   *cache.CacheClient
-	manager *station.StationManager
+	cache          *cache.CacheClient
+	manager        *station.StationManager
+	changeProducer *ku.KafkaProducer[*ku.ChangeTopic]
+	pollCycle      int64
 }
 
-func NewPoller(cache *cache.CacheClient, manager *station.StationManager) *Poller {
-	return &Poller{cache: cache, manager: manager}
+func NewPoller(cache *cache.CacheClient, manager *station.StationManager, changerProducer *ku.KafkaProducer[*ku.ChangeTopic]) *Poller {
+	return &Poller{
+		cache:          cache,
+		manager:        manager,
+		pollCycle:      0,
+		changeProducer: changerProducer,
+	}
 }
 
 func (p *Poller) tick(ctx context.Context) error {
+	before := p.manager.MapByName
 	rawStatus, err := api.ReadStationStatus()
 	if err != nil {
 		return err
@@ -30,18 +39,44 @@ func (p *Poller) tick(ctx context.Context) error {
 	}
 
 	p.manager.Refresh(*rawStatus, *rawInfo)
+	p.pollCycle++
 
-	err = p.cache.SetJSON(ctx, "station-headline", p.manager.Headline)
-	if err != nil {
+	if err := p.cache.SetJSON(ctx, "station-headline", p.manager.Headline); err != nil {
+		return err
+	}
+	if err := p.cache.SetJSON(ctx, "station-details", p.manager.MapByName); err != nil {
 		return err
 	}
 
-	err = p.cache.SetJSON(ctx, "station-details", p.manager.MapByName)
-	if err != nil {
-		return err
+	return p.publishIfChanged(ctx, before, p.manager.MapByName)
+}
+
+func (p *Poller) publishIfChanged(ctx context.Context, before, after station.DetailsMap) error {
+	reason := "tick"
+	if before == nil {
+		reason = "first-tick"
 	}
 
-	return nil
+	var changed []string
+	for name, curr := range after {
+		prev, existed := before[name]
+		if !existed || prev != curr {
+			changed = append(changed, curr.Name)
+		}
+	}
+
+	if len(changed) == 0 {
+		return nil
+	}
+
+	event := &ku.ChangeTopic{
+		Timestamp:    time.Now(),
+		BikeStations: changed,
+		PollCycle:    p.pollCycle,
+		Reason:       reason,
+	}
+
+	return p.changeProducer.WriteBatch(ctx, []*ku.ChangeTopic{event})
 }
 
 func (p *Poller) Run(ctx context.Context, interval time.Duration) error {

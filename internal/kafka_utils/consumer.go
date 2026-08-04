@@ -9,6 +9,7 @@ import (
 
 type KafkaConsumer[T ICustomTopic] struct {
 	reader *kafka.Reader
+	Topic  TopicName
 }
 
 func NewKafkaConsumer[T ICustomTopic](addrs []string, topic TopicName) (*KafkaConsumer[T], error) {
@@ -20,6 +21,7 @@ func NewKafkaConsumer[T ICustomTopic](addrs []string, topic TopicName) (*KafkaCo
 
 	return &KafkaConsumer[T]{
 		reader: kafka.NewReader(*config),
+		Topic:  topic,
 	}, nil
 }
 
