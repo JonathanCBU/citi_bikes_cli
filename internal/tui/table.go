@@ -73,7 +73,9 @@ func (m *TableModel) SetSize(width, height int) {
 	m.table.SetHeight(innerHeight)
 }
 
-func (m TableModel) Init() tea.Cmd { return nil }
+func (m TableModel) Init() tea.Cmd {
+	return nil
+}
 
 func (m TableModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd

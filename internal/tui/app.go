@@ -16,7 +16,7 @@ type tabKind int
 
 const (
 	tabAllStations tabKind = iota
-	tabCards
+	tabFaveTable
 )
 
 var tabTitles = []string{"All Stations", "Favorites"}
@@ -34,7 +34,7 @@ type App struct {
 	stations       station.DetailsMap
 	statusBar      *statusBarData
 	table          TableModel
-	favorites      CardsModel
+	favTable       TableModel
 	width, height  int
 }
 
@@ -56,8 +56,17 @@ func NewApp(cc *cache.CacheClient, changeConsumer *ku.KafkaConsumer[*ku.ChangeTo
 		return nil, err
 	}
 
-	faveCards := buildFaveCards(config, details)
-	faves, err := newCardsModel(faveCards)
+	ft := make(station.DetailsMap)
+	for _, f := range config.Favorites {
+		if s, exists := details[f]; exists {
+			ft[f] = s
+		}
+	}
+	frows, err := convertDetailsToRows(ft)
+	if err != nil {
+		return nil, err
+	}
+	ftable, err := getTable(frows)
 	if err != nil {
 		return nil, err
 	}
@@ -67,13 +76,13 @@ func NewApp(cc *cache.CacheClient, changeConsumer *ku.KafkaConsumer[*ku.ChangeTo
 		cache:          cc,
 		changeConsumer: changeConsumer,
 		table:          table,
-		favorites:      faves,
 		statusBar: &statusBarData{
 			lastUpdated:   headline.LastUpdated,
 			lastRefreshed: headline.LastUpdated,
 		},
 		active:   tabAllStations,
 		stations: details,
+		favTable: ftable,
 	}, nil
 }
 
@@ -89,24 +98,6 @@ func loadFromCache(ctx context.Context, cc *cache.CacheClient) (station.DetailsM
 	return details, &headline, nil
 }
 
-func buildFaveCards(config *conf.Config, details station.DetailsMap) []CardStation {
-	var faveCards []CardStation
-	if config != nil {
-		faveCards = make([]CardStation, 0, len(config.Favorites))
-		for _, f := range config.Favorites {
-			if station, ok := details[f]; ok {
-				faveCards = append(faveCards, CardStation{
-					Name:               f,
-					Capacity:           station.Capacity,
-					NumBikesAvailable:  station.NumBikesAvailable,
-					NumEBikesAvailable: station.NumEBikesAvailable,
-				})
-			}
-		}
-	}
-	return faveCards
-}
-
 func (a App) Init() tea.Cmd {
 	return listenForChanges(a.changeConsumer)
 }
@@ -115,7 +106,7 @@ func (a *App) layout() {
 	contentHeight := a.height - statusBarHeight - tabBarHeight
 	contentHeight = max(contentHeight, 0)
 	a.table.SetSize(a.width, contentHeight)
-	a.favorites.SetSize(a.width, contentHeight)
+	a.favTable.SetSize(a.width, contentHeight)
 }
 
 func (a *App) refresh() error {
@@ -133,13 +124,23 @@ func (a *App) refresh() error {
 		return err
 	}
 
-	faves, err := newCardsModel(buildFaveCards(a.config, details))
+	ft := make(station.DetailsMap)
+	for _, f := range a.config.Favorites {
+		if s, exists := details[f]; exists {
+			ft[f] = s
+		}
+	}
+	frows, err := convertDetailsToRows(ft)
+	if err != nil {
+		return err
+	}
+	ftable, err := getTable(frows)
 	if err != nil {
 		return err
 	}
 
 	a.table = table
-	a.favorites = faves
+	a.favTable = ftable
 	a.stations = details
 	a.statusBar.lastUpdated = headline.LastUpdated
 	a.statusBar.lastRefreshed = time.Now()
@@ -149,7 +150,7 @@ func (a *App) refresh() error {
 
 func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
-	case StationsChangedMsg: // NEW
+	case StationsChangedMsg:
 		if err := a.refresh(); err != nil {
 			// same "how to surface a failed refresh" question as the "r" key
 		}
@@ -189,9 +190,9 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		updated, c := a.table.Update(msg)
 		a.table = updated.(TableModel)
 		cmd = c
-	case tabCards:
-		updated, c := a.favorites.Update(msg)
-		a.favorites = updated.(CardsModel)
+	case tabFaveTable:
+		updated, c := a.favTable.Update(msg)
+		a.favTable = updated.(TableModel)
 		cmd = c
 	}
 	return a, cmd
@@ -205,8 +206,8 @@ func (a App) View() tea.View {
 	switch a.active {
 	case tabAllStations:
 		content = a.table.View().Content
-	case tabCards:
-		content = a.favorites.View().Content
+	case tabFaveTable:
+		content = a.favTable.View().Content
 	}
 
 	full := status + "\n" + tabs + "\n" + content

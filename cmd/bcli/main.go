@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"log"
 	"os"
 
@@ -11,6 +12,13 @@ import (
 )
 
 func main() {
+	f, err := tea.LogToFile("debug.log", "bcli")
+	if err != nil {
+		fmt.Println("could not open log file:", err)
+		os.Exit(1)
+	}
+	defer f.Close()
+
 	cc, err := cache.NewCacheClient(os.Getenv("CACHE_ADDR"))
 	if err != nil {
 		log.Fatal(err)
