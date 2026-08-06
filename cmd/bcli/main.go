@@ -1,28 +1,38 @@
 package main
 
 import (
+	"log"
 	"os"
 
-	"github.com/JonathanCBU/citi_bike_cli/internal/cli/feeds"
-	"github.com/JonathanCBU/citi_bike_cli/internal/cli/tui"
-	"github.com/spf13/cobra"
+	tea "charm.land/bubbletea/v2"
+	"github.com/JonathanCBU/citi_bike_cli/internal/cache"
+	ku "github.com/JonathanCBU/citi_bike_cli/internal/kafka_utils"
+	"github.com/JonathanCBU/citi_bike_cli/internal/tui"
 )
 
-var rootCmd = &cobra.Command{Use: "bcli"}
-
-func Execute() {
-	if err := rootCmd.Execute(); err != nil {
-		os.Exit(1)
-	}
-}
-
-func init() {
-	rootCmd.AddCommand(feeds.FeedsCommand())
-	rootCmd.AddCommand(tui.TuiCommand())
-}
-
 func main() {
-	if err := rootCmd.Execute(); err != nil {
+	cc, err := cache.NewCacheClient(os.Getenv("CACHE_ADDR"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer cc.Close()
+
+	changeConsumer, err := ku.NewKafkaConsumer[*ku.ChangeTopic](
+		[]string{os.Getenv("KAFKA_ADDR")},
+		ku.ChangeTopicName,
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer changeConsumer.Close()
+
+	app, err := tui.NewApp(cc, changeConsumer)
+	if err != nil {
+		log.Fatal("Failed to initialize app")
+	}
+
+	if _, err := tea.NewProgram(app).Run(); err != nil {
+		log.Fatal("Error running program:", err)
 		os.Exit(1)
 	}
 }

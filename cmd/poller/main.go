@@ -10,8 +10,10 @@ import (
 
 	"github.com/JonathanCBU/citi_bike_cli/internal/api"
 	"github.com/JonathanCBU/citi_bike_cli/internal/cache"
+	ku "github.com/JonathanCBU/citi_bike_cli/internal/kafka_utils"
 	"github.com/JonathanCBU/citi_bike_cli/internal/poller"
 	"github.com/JonathanCBU/citi_bike_cli/internal/station"
+	"github.com/joho/godotenv"
 )
 
 const (
@@ -19,6 +21,11 @@ const (
 )
 
 func main() {
+	err := godotenv.Load()
+	if err != nil {
+		log.Fatal("Error loading .env file")
+	}
+
 	cc, err := cache.NewCacheClient(os.Getenv("CACHE_ADDR"))
 	if err != nil {
 		log.Fatal(err)
@@ -35,8 +42,13 @@ func main() {
 		panic("Failed to read info")
 	}
 
+	changeProducer, err := ku.NewKafkaProducer[*ku.ChangeTopic](os.Getenv("KAFKA_ADDR"), ku.ChangeTopicName)
+	if err != nil {
+		log.Fatal("Failed to initiate change producer")
+	}
+
 	manager := station.NewStationManager(*rawInfo, *rawStatus, true, nil)
-	poller := poller.NewPoller(cc, manager)
+	poller := poller.NewPoller(cc, manager, changeProducer)
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()

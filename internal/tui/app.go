@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/JonathanCBU/citi_bike_cli/internal/cache"
 	"github.com/JonathanCBU/citi_bike_cli/internal/conf"
+	ku "github.com/JonathanCBU/citi_bike_cli/internal/kafka_utils"
 	"github.com/JonathanCBU/citi_bike_cli/internal/station"
 )
 
@@ -26,17 +27,18 @@ const (
 )
 
 type App struct {
-	config        *conf.Config
-	cache         *cache.CacheClient
-	active        tabKind
-	stations      station.DetailsMap
-	statusBar     *statusBarData
-	table         TableModel
-	favorites     CardsModel
-	width, height int
+	config         *conf.Config
+	cache          *cache.CacheClient
+	changeConsumer *ku.KafkaConsumer[*ku.ChangeTopic]
+	active         tabKind
+	stations       station.DetailsMap
+	statusBar      *statusBarData
+	table          TableModel
+	favorites      CardsModel
+	width, height  int
 }
 
-func NewApp(cc *cache.CacheClient) (*App, error) {
+func NewApp(cc *cache.CacheClient, changeConsumer *ku.KafkaConsumer[*ku.ChangeTopic]) (*App, error) {
 	config := conf.GetConfig()
 
 	ctx := context.Background()
@@ -61,10 +63,11 @@ func NewApp(cc *cache.CacheClient) (*App, error) {
 	}
 
 	return &App{
-		config:    config,
-		cache:     cc,
-		table:     table,
-		favorites: faves,
+		config:         config,
+		cache:          cc,
+		changeConsumer: changeConsumer,
+		table:          table,
+		favorites:      faves,
 		statusBar: &statusBarData{
 			lastUpdated:   headline.LastUpdated,
 			lastRefreshed: headline.LastUpdated,
@@ -104,7 +107,9 @@ func buildFaveCards(config *conf.Config, details station.DetailsMap) []CardStati
 	return faveCards
 }
 
-func (a App) Init() tea.Cmd { return nil }
+func (a App) Init() tea.Cmd {
+	return listenForChanges(a.changeConsumer)
+}
 
 func (a *App) layout() {
 	contentHeight := a.height - statusBarHeight - tabBarHeight
@@ -144,6 +149,15 @@ func (a *App) refresh() error {
 
 func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case StationsChangedMsg: // NEW
+		if err := a.refresh(); err != nil {
+			// same "how to surface a failed refresh" question as the "r" key
+		}
+		return a, listenForChanges(a.changeConsumer)
+
+	case kafkaErrMsg:
+		return a, listenForChanges(a.changeConsumer)
+
 	case tea.WindowSizeMsg:
 		a.width = msg.Width
 		a.height = msg.Height
