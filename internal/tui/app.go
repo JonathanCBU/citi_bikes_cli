@@ -10,6 +10,7 @@ import (
 	"github.com/JonathanCBU/citi_bike_cli/internal/cache"
 	"github.com/JonathanCBU/citi_bike_cli/internal/conf"
 	ku "github.com/JonathanCBU/citi_bike_cli/internal/kafka_utils"
+	"github.com/JonathanCBU/citi_bike_cli/internal/station"
 )
 
 const headerHeight = 1
@@ -33,13 +34,26 @@ func NewApp(cc *cache.CacheClient, changeConsumer *ku.KafkaConsumer[*ku.ChangeTo
 		return nil, fmt.Errorf("loading cached station data (is the poller running?): %w", err)
 	}
 
-	bikesTable, err := newBikeTable(slices.Collect(maps.Values(*contents.bikeStations)))
+	bikeStations := *contents.bikeStations
+	bikesTable, err := newBikeTable(slices.Collect(maps.Values(bikeStations)))
 	if err != nil {
 		return nil, fmt.Errorf("failed to load bikes table: %w", err)
 	}
 
+	var faveBikeStations []station.StationDetails
+	for _, f := range config.Favorites {
+		if s, ok := bikeStations[f]; ok {
+			faveBikeStations = append(faveBikeStations, s)
+		}
+	}
+	faveBikesTable, err := newBikeTable(faveBikeStations)
+	if err != nil {
+		return nil, err
+	}
+
 	views := map[viewId]*view{
-		allBikesId: newView(allBikesId, "1", "All Stations", bikesTable),
+		allBikesId:  newView(allBikesId, "1", "All Bike Stations", bikesTable),
+		faveBikesId: newView(faveBikesId, "2", "Favorite Bike Stations", faveBikesTable),
 	}
 
 	return &App{

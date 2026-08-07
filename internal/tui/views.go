@@ -4,6 +4,7 @@ type viewId int
 
 const (
 	allBikesId viewId = iota
+	faveBikesId
 )
 
 type view struct {
