@@ -3,38 +3,26 @@ package tui
 import (
 	"context"
 	"fmt"
-	"time"
+	"maps"
+	"slices"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/JonathanCBU/citi_bike_cli/internal/cache"
 	"github.com/JonathanCBU/citi_bike_cli/internal/conf"
 	ku "github.com/JonathanCBU/citi_bike_cli/internal/kafka_utils"
-	"github.com/JonathanCBU/citi_bike_cli/internal/station"
 )
 
-type tabKind int
-
 const (
-	tabAllStations tabKind = iota
-	tabFaveTable
-)
-
-var tabTitles = []string{"All Stations", "Favorites"}
-
-const (
-	statusBarHeight = 1
-	tabBarHeight    = 2 // tab row + its bottom border
+	tabBarHeight = 1 // tab row + its bottom border
 )
 
 type App struct {
 	config         *conf.Config
-	cache          *cache.CacheClient
+	cacheClient    *cache.CacheClient
+	cache          *cacheContents
 	changeConsumer *ku.KafkaConsumer[*ku.ChangeTopic]
-	active         tabKind
-	stations       station.DetailsMap
-	statusBar      *statusBarData
-	table          TableModel
-	favTable       TableModel
+	active         viewId
+	bikesView      TableView
 	width, height  int
 }
 
@@ -42,60 +30,24 @@ func NewApp(cc *cache.CacheClient, changeConsumer *ku.KafkaConsumer[*ku.ChangeTo
 	config := conf.GetConfig()
 
 	ctx := context.Background()
-	details, headline, err := loadFromCache(ctx, cc)
+	contents, err := loadCache(ctx, cc)
 	if err != nil {
 		return nil, fmt.Errorf("loading cached station data (is the poller running?): %w", err)
 	}
 
-	rows, err := convertDetailsToRows(details)
+	bikesTable, err := newBikeTable(slices.Collect(maps.Values(*contents.bikeStations)))
 	if err != nil {
-		return nil, err
-	}
-	table, err := getTable(rows)
-	if err != nil {
-		return nil, err
-	}
-
-	ft := make(station.DetailsMap)
-	for _, f := range config.Favorites {
-		if s, exists := details[f]; exists {
-			ft[f] = s
-		}
-	}
-	frows, err := convertDetailsToRows(ft)
-	if err != nil {
-		return nil, err
-	}
-	ftable, err := getTable(frows)
-	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("Failed to load bikes table: %w", err)
 	}
 
 	return &App{
 		config:         config,
-		cache:          cc,
+		cacheClient:    cc,
+		cache:          contents,
 		changeConsumer: changeConsumer,
-		table:          table,
-		statusBar: &statusBarData{
-			lastUpdated:   headline.LastUpdated,
-			lastRefreshed: headline.LastUpdated,
-		},
-		active:   tabAllStations,
-		stations: details,
-		favTable: ftable,
+		active:         allBikesId,
+		bikesView:      bikesTable,
 	}, nil
-}
-
-func loadFromCache(ctx context.Context, cc *cache.CacheClient) (station.DetailsMap, *station.StationsHeadline, error) {
-	var details station.DetailsMap
-	if err := cc.GetJSON(ctx, "station-details", &details); err != nil {
-		return nil, nil, err
-	}
-	var headline station.StationsHeadline
-	if err := cc.GetJSON(ctx, "station-headline", &headline); err != nil {
-		return nil, nil, err
-	}
-	return details, &headline, nil
 }
 
 func (a App) Init() tea.Cmd {
@@ -103,48 +55,27 @@ func (a App) Init() tea.Cmd {
 }
 
 func (a *App) layout() {
-	contentHeight := a.height - statusBarHeight - tabBarHeight
+	contentHeight := a.height - tabBarHeight
 	contentHeight = max(contentHeight, 0)
-	a.table.SetSize(a.width, contentHeight)
-	a.favTable.SetSize(a.width, contentHeight)
+	a.bikesView.SetSize(a.width, contentHeight)
 }
 
 func (a *App) refresh() error {
-	details, headline, err := loadFromCache(context.Background(), a.cache)
+	ctx := context.Background()
+	contents, err := loadCache(ctx, a.cacheClient)
 	if err != nil {
-		return err
+		return fmt.Errorf("loading cached station data (is the poller running?): %w", err)
 	}
 
-	rows, err := convertDetailsToRows(details)
+	bikesTable, err := newBikeTable(slices.Collect(maps.Values(*contents.bikeStations)))
 	if err != nil {
-		return err
-	}
-	table, err := getTable(rows)
-	if err != nil {
-		return err
+		return fmt.Errorf("Failed to load bikes table: %w", err)
 	}
 
-	ft := make(station.DetailsMap)
-	for _, f := range a.config.Favorites {
-		if s, exists := details[f]; exists {
-			ft[f] = s
-		}
-	}
-	frows, err := convertDetailsToRows(ft)
-	if err != nil {
-		return err
-	}
-	ftable, err := getTable(frows)
-	if err != nil {
-		return err
-	}
-
-	a.table = table
-	a.favTable = ftable
-	a.stations = details
-	a.statusBar.lastUpdated = headline.LastUpdated
-	a.statusBar.lastRefreshed = time.Now()
+	a.cache = contents
+	a.bikesView = bikesTable
 	a.layout()
+
 	return nil
 }
 
@@ -169,48 +100,39 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch msg.String() {
 		case "ctrl+c":
 			return a, tea.Quit
-		case "tab", "right", "l":
-			a.active = (a.active + 1) % tabKind(len(tabTitles))
-			return a, nil
-		case "shift+tab", "left", "h":
-			a.active = (a.active - 1 + tabKind(len(tabTitles))) % tabKind(len(tabTitles))
-			return a, nil
 		case "r":
 			if err := a.refresh(); err != nil {
-				// decide how to surface refresh failures
 				return a, nil
 			}
 			return a, nil
+		}
+		for _, v := range views {
+			if msg.String() == v.key {
+				a.active = v.id
+				return a, nil
+			}
 		}
 	}
 
 	var cmd tea.Cmd
 	switch a.active {
-	case tabAllStations:
-		updated, c := a.table.Update(msg)
-		a.table = updated.(TableModel)
-		cmd = c
-	case tabFaveTable:
-		updated, c := a.favTable.Update(msg)
-		a.favTable = updated.(TableModel)
+	case allBikesId:
+		updated, c := a.bikesView.Update(msg)
+		a.bikesView = updated.(TableView)
 		cmd = c
 	}
 	return a, cmd
 }
 
 func (a App) View() tea.View {
-	status := renderStatusBar(a.width, a.statusBar)
-	tabs := renderTabBar(a.width, tabTitles, int(a.active))
+	header := renderHeader(a.width, a.active)
 
 	var content string
 	switch a.active {
-	case tabAllStations:
-		content = a.table.View().Content
-	case tabFaveTable:
-		content = a.favTable.View().Content
+	case allBikesId:
+		content = a.bikesView.View().Content
 	}
-
-	full := status + "\n" + tabs + "\n" + content
+	full := header + "\n" + content
 
 	v := tea.NewView(full)
 	v.AltScreen = true
