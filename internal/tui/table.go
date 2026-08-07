@@ -56,7 +56,7 @@ type TableView struct {
 	width, height int
 }
 
-func newTableView(cols []column, rows []table.Row) (TableView, error) {
+func newTableView(cols []column, rows []table.Row) (*TableView, error) {
 	c := getTableColumns(80, cols)
 	s := getTableStyle()
 
@@ -67,7 +67,7 @@ func newTableView(cols []column, rows []table.Row) (TableView, error) {
 	)
 
 	t.SetStyles(s)
-	return TableView{model: t}, nil
+	return &TableView{model: t}, nil
 }
 
 func (m *TableView) SetSize(w, h int) {
@@ -87,11 +87,11 @@ func (m *TableView) SetSize(w, h int) {
 	m.model.SetHeight(innerHeight)
 }
 
-func (m TableView) Init() tea.Cmd {
+func (m *TableView) Init() tea.Cmd {
 	return nil
 }
 
-func (m TableView) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+func (m *TableView) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	if key, ok := msg.(tea.KeyPressMsg); ok {
 		switch key.String() {
@@ -107,6 +107,6 @@ func (m TableView) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-func (m TableView) View() tea.View {
+func (m *TableView) View() tea.View {
 	return tea.NewView(baseStyle.Render(m.model.View()) + "\n  " + m.model.HelpView())
 }

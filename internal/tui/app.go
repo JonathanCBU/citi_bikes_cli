@@ -12,9 +12,7 @@ import (
 	ku "github.com/JonathanCBU/citi_bike_cli/internal/kafka_utils"
 )
 
-const (
-	tabBarHeight = 1 // tab row + its bottom border
-)
+const headerHeight = 1
 
 type App struct {
 	config         *conf.Config
@@ -22,7 +20,7 @@ type App struct {
 	cache          *cacheContents
 	changeConsumer *ku.KafkaConsumer[*ku.ChangeTopic]
 	active         viewId
-	bikesView      TableView
+	views          map[viewId]*view
 	width, height  int
 }
 
@@ -37,7 +35,11 @@ func NewApp(cc *cache.CacheClient, changeConsumer *ku.KafkaConsumer[*ku.ChangeTo
 
 	bikesTable, err := newBikeTable(slices.Collect(maps.Values(*contents.bikeStations)))
 	if err != nil {
-		return nil, fmt.Errorf("Failed to load bikes table: %w", err)
+		return nil, fmt.Errorf("failed to load bikes table: %w", err)
+	}
+
+	views := map[viewId]*view{
+		allBikesId: newView(allBikesId, "1", "All Stations", bikesTable),
 	}
 
 	return &App{
@@ -46,7 +48,7 @@ func NewApp(cc *cache.CacheClient, changeConsumer *ku.KafkaConsumer[*ku.ChangeTo
 		cache:          contents,
 		changeConsumer: changeConsumer,
 		active:         allBikesId,
-		bikesView:      bikesTable,
+		views:          views,
 	}, nil
 }
 
@@ -54,12 +56,20 @@ func (a App) Init() tea.Cmd {
 	return listenForChanges(a.changeConsumer)
 }
 
+// layout sizes every view, not just the active one, so switching views
+// never shows a stale/unsized frame — same rule as before, now applied
+// generically instead of one field at a time.
 func (a *App) layout() {
-	contentHeight := a.height - tabBarHeight
-	contentHeight = max(contentHeight, 0)
-	a.bikesView.SetSize(a.width, contentHeight)
+	contentHeight := max(a.height-headerHeight, 0)
+	for _, v := range a.views {
+		v.model.SetSize(a.width, contentHeight)
+	}
 }
 
+// refresh re-fetches cache contents. Rebuilding each view's underlying
+// data is necessarily per-view-specific (different views draw from
+// different subsets of the cache), so this can't be a blind generic
+// loop — but the dispatch/layout/render machinery around it now is.
 func (a *App) refresh() error {
 	ctx := context.Background()
 	contents, err := loadCache(ctx, a.cacheClient)
@@ -69,13 +79,12 @@ func (a *App) refresh() error {
 
 	bikesTable, err := newBikeTable(slices.Collect(maps.Values(*contents.bikeStations)))
 	if err != nil {
-		return fmt.Errorf("Failed to load bikes table: %w", err)
+		return fmt.Errorf("failed to load bikes table: %w", err)
 	}
 
 	a.cache = contents
-	a.bikesView = bikesTable
+	a.views[allBikesId].model = bikesTable
 	a.layout()
-
 	return nil
 }
 
@@ -106,32 +115,24 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return a, nil
 		}
-		for _, v := range views {
+		for id, v := range a.views {
 			if msg.String() == v.key {
-				a.active = v.id
+				a.active = id
 				return a, nil
 			}
 		}
 	}
 
-	var cmd tea.Cmd
-	switch a.active {
-	case allBikesId:
-		updated, c := a.bikesView.Update(msg)
-		a.bikesView = updated.(TableView)
-		cmd = c
-	}
+	active := a.views[a.active]
+	updated, cmd := active.model.Update(msg)
+	active.model = updated.(IModel)
 	return a, cmd
 }
 
 func (a App) View() tea.View {
-	header := renderHeader(a.width, a.active)
+	header := renderHeader(a.width, a.views, a.active)
+	content := a.views[a.active].model.View().Content
 
-	var content string
-	switch a.active {
-	case allBikesId:
-		content = a.bikesView.View().Content
-	}
 	full := header + "\n" + content
 
 	v := tea.NewView(full)

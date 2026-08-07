@@ -1,36 +1,42 @@
 package tui
 
-import "charm.land/lipgloss/v2"
+import (
+	"maps"
+	"slices"
+
+	"charm.land/lipgloss/v2"
+)
 
 var (
-	activeHotkeyStyle = lipgloss.NewStyle().
-				Bold(true).
-				Foreground(lipgloss.Color("229")).
-				Background(lipgloss.Color("57")).
-				Padding(0, 2)
+	activeKeyStyle = lipgloss.NewStyle().
+			Bold(true).
+			Foreground(lipgloss.Color("229")).
+			Background(lipgloss.Color("57")).
+			Padding(0, 2)
 
-	inactiveHotkeyStyle = lipgloss.NewStyle().
+	inactiveKeyStyle = lipgloss.NewStyle().
 				Foreground(lipgloss.Color("245")).
 				Padding(0, 2)
 
-	hotkeyBarStyle = lipgloss.NewStyle().
+	headerBarStyle = lipgloss.NewStyle().
 			BorderStyle(lipgloss.NormalBorder()).
 			BorderBottom(true).
 			BorderForeground(lipgloss.Color("240"))
 )
 
-func renderHeader(width int, active viewId) string {
-	rendered := make([]string, len(views))
-	for i, v := range views {
-		label := "[" + v.key + "] " + v.label
-		if v.id == active {
-			rendered[i] = activeHotkeyStyle.Render(label)
+func renderHeader(width int, views map[viewId]*view, active viewId) string {
+	ids := slices.Sorted(maps.Keys(views)) // stable left-to-right order by id
+
+	rendered := make([]string, len(ids))
+	for i, id := range ids {
+		v := views[id]
+		label := "[" + v.key + "] " + v.name
+		if id == active {
+			rendered[i] = activeKeyStyle.Render(label)
 		} else {
-			rendered[i] = inactiveHotkeyStyle.Render(label)
+			rendered[i] = inactiveKeyStyle.Render(label)
 		}
 	}
-	hotKeysRow := lipgloss.JoinHorizontal(lipgloss.Top, rendered...)
-
-	header := hotKeysRow
-	return hotkeyBarStyle.Width(width).Render(header)
+	row := lipgloss.JoinHorizontal(lipgloss.Top, rendered...)
+	return headerBarStyle.Width(width).Render(row)
 }
