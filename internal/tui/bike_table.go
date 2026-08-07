@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"log"
 	"strconv"
 
 	"charm.land/bubbles/v2/table"
@@ -24,13 +23,10 @@ func convertBikeRow(s station.StationDetails) table.Row {
 	}
 }
 
-func newBikeTable(stations []station.StationDetails) (TableView, error) {
+func newBikeTable(stations []station.StationDetails) (*TableView, error) {
 	rows := make([]table.Row, len(stations))
 	for i, s := range stations {
 		rows[i] = convertBikeRow(s)
-	}
-	for _, v := range rows[2] {
-		log.Print(v)
 	}
 
 	return newTableView(bikeColumns, rows)

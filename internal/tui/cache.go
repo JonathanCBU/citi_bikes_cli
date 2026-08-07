@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"log"
 
 	"github.com/JonathanCBU/citi_bike_cli/internal/cache"
 	"github.com/JonathanCBU/citi_bike_cli/internal/station"
@@ -20,6 +21,7 @@ func getJSON[S any](ctx context.Context, cc *cache.CacheClient, key string) (*S,
 }
 
 func loadCache(ctx context.Context, cc *cache.CacheClient) (*cacheContents, error) {
+	log.Println("Loading from cache!")
 	bikeStations, err := getJSON[station.DetailsMap](ctx, cc, "station-details")
 	if err != nil {
 		return nil, err

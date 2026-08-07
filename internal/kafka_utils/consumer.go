@@ -14,13 +14,19 @@ type KafkaConsumer[T ICustomTopic] struct {
 
 func NewKafkaConsumer[T ICustomTopic](addrs []string, topic TopicName) (*KafkaConsumer[T], error) {
 	config := &kafka.ReaderConfig{
-		Brokers:     addrs,
-		Topic:       topic.ToString(),
-		StartOffset: kafka.FirstOffset,
+		Brokers: addrs,
+		Topic:   topic.ToString(),
+	}
+
+	reader := kafka.NewReader(*config)
+
+	if err := reader.SetOffset(kafka.LastOffset); err != nil {
+		reader.Close()
+		return nil, err
 	}
 
 	return &KafkaConsumer[T]{
-		reader: kafka.NewReader(*config),
+		reader: reader,
 		Topic:  topic,
 	}, nil
 }

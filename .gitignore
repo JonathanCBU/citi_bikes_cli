@@ -24,3 +24,6 @@ go.work.sum
 # Terraform
 tfplan
 .terraform*
+
+# Log files
+*.log

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"log"
 
 	tea "charm.land/bubbletea/v2"
 	ku "github.com/JonathanCBU/citi_bike_cli/internal/kafka_utils"
@@ -25,9 +26,12 @@ func listenForChanges(consumer *ku.KafkaConsumer[*ku.ChangeTopic]) tea.Cmd {
 		if err != nil {
 			return kafkaErrMsg{err: err}
 		}
-		if _, err := consumer.ParseMessage(msg); err != nil {
+		event, err := consumer.ParseMessage(msg)
+		if err != nil {
 			return kafkaErrMsg{err: err}
 		}
+		log.Printf("change event: offset=%d reason=%s stations=%d",
+			msg.Offset, (*event).Reason, len((*event).BikeStations))
 		return StationsChangedMsg{}
 	}
 }
