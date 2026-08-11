@@ -70,9 +70,6 @@ func (a App) Init() tea.Cmd {
 	return listenForChanges(a.changeConsumer)
 }
 
-// layout sizes every view, not just the active one, so switching views
-// never shows a stale/unsized frame — same rule as before, now applied
-// generically instead of one field at a time.
 func (a *App) layout() {
 	contentHeight := max(a.height-headerHeight, 0)
 	for _, v := range a.views {
@@ -80,10 +77,6 @@ func (a *App) layout() {
 	}
 }
 
-// refresh re-fetches cache contents. Rebuilding each view's underlying
-// data is necessarily per-view-specific (different views draw from
-// different subsets of the cache), so this can't be a blind generic
-// loop — but the dispatch/layout/render machinery around it now is.
 func (a *App) refresh() error {
 	ctx := context.Background()
 	contents, err := loadCache(ctx, a.cacheClient)
@@ -106,7 +99,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case StationsChangedMsg:
 		if err := a.refresh(); err != nil {
-			// same "how to surface a failed refresh" question as the "r" key
+			// TODO: determine how to surface failed refresh
 		}
 		return a, listenForChanges(a.changeConsumer)
 

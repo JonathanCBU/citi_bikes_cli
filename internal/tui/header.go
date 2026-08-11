@@ -37,6 +37,7 @@ func renderHeader(width int, views map[viewId]*view, active viewId) string {
 			rendered[i] = inactiveKeyStyle.Render(label)
 		}
 	}
+	// TODO: add last refreshed and last updated times based on view
 	row := lipgloss.JoinHorizontal(lipgloss.Top, rendered...)
 	return headerBarStyle.Width(width).Render(row)
 }
