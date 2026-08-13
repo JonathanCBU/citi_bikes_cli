@@ -1,66 +1,82 @@
 package tui
 
 import (
-	"strconv"
-
 	"charm.land/bubbles/v2/table"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/JonathanCBU/citi_bike_cli/internal/station"
 )
 
-type colSpec struct {
-	Title  string
-	Weight float64
-	Min    int
+type column struct {
+	title  string
+	weight float64
+	min    int
 }
 
-var columnSpecs = []colSpec{
-	{Title: "Name", Weight: 0.30, Min: 12},
-	{Title: "Capacity", Weight: 0.15, Min: 10},
-	{Title: "Available Bikes", Weight: 0.25, Min: 16},
-	{Title: "Available E-Bikes", Weight: 0.30, Min: 18},
-}
+func getTableColumns(totalWidth int, cols []column) []table.Column {
+	tableCols := make([]table.Column, len(cols))
+	usedWidth := 0
 
-func buildColumns(totalWidth int) []table.Column {
-	cols := make([]table.Column, len(columnSpecs))
-	used := 0
-	for i, spec := range columnSpecs {
-		w := int(float64(totalWidth) * spec.Weight)
-		w = max(w, spec.Min)
-		cols[i] = table.Column{Title: spec.Title, Width: w}
-		used += w
+	// calc width for each column
+	for i, c := range cols {
+		w := int(float64(totalWidth) * c.weight)
+		w = max(w, c.min)
+		tableCols[i] = table.Column{Title: c.title, Width: w}
+		usedWidth += w
 	}
-	if diff := totalWidth - used; len(cols) > 0 {
-		last := len(cols) - 1
-		cols[last].Width += diff
-		if cols[last].Width < columnSpecs[last].Min {
-			cols[last].Width = columnSpecs[last].Min
-		}
-	}
-	return cols
+
+	return tableCols
 }
 
-var baseStyle = lipgloss.NewStyle().
-	BorderStyle(lipgloss.NormalBorder()).
-	BorderForeground(lipgloss.Color("240"))
+func getTableStyle() table.Styles {
+	s := table.DefaultStyles()
 
-const (
-	borderWidth  = 2
-	borderHeight = 2
-)
+	// header
+	s.Header = s.Header.
+		BorderStyle(lipgloss.NormalBorder()).
+		BorderForeground(lipgloss.Color("240")).
+		BorderBottom(true).
+		Bold(false).
+		Padding(0, 0) // remove default horizontal padding
 
-type TableModel struct {
-	table         table.Model
+	// cells
+	s.Cell = s.Cell.
+		Padding(0, 0) // remove default horizontal padding
+
+	// row focus
+	s.Selected = s.Selected.
+		Foreground(lipgloss.Color("229")).
+		Background(lipgloss.Color("57")).
+		Bold(false).
+		Padding(0, 0) // keep consistent with Cell
+	return s
+}
+
+type TableView struct {
+	model         table.Model
+	cols          []column
 	width, height int
 }
 
-func (m *TableModel) SetSize(width, height int) {
-	m.width = width
-	m.height = height
+func newTableView(cols []column, rows []table.Row) (*TableView, error) {
+	c := getTableColumns(80, cols)
+	s := getTableStyle()
 
-	innerWidth := width - borderWidth
-	innerHeight := height - borderHeight - 1 // -1 for help line
+	t := table.New(
+		table.WithColumns(c),
+		table.WithRows(rows),
+		table.WithFocused(true),
+	)
+
+	t.SetStyles(s)
+	return &TableView{model: t, cols: cols}, nil // store cols
+}
+
+func (m *TableView) SetSize(w, h int) {
+	m.width = w
+	m.height = h
+
+	innerWidth := w - borderWidth
+	innerHeight := h - borderHeight - 1
 	if innerWidth < 0 {
 		innerWidth = 0
 	}
@@ -68,62 +84,31 @@ func (m *TableModel) SetSize(width, height int) {
 		innerHeight = 0
 	}
 
-	m.table.SetColumns(buildColumns(innerWidth))
-	m.table.SetWidth(innerWidth)
-	m.table.SetHeight(innerHeight)
+	m.model.SetColumns(getTableColumns(innerWidth, m.cols)) // recompute + apply
+	m.model.SetWidth(innerWidth)
+	m.model.SetHeight(innerHeight)
 }
 
-func (m TableModel) Init() tea.Cmd { return nil }
+func (m *TableView) Init() tea.Cmd {
+	return nil
+}
 
-func (m TableModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+func (m *TableView) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	if key, ok := msg.(tea.KeyPressMsg); ok {
 		switch key.String() {
 		case "esc":
-			if m.table.Focused() {
-				m.table.Blur()
+			if m.model.Focused() {
+				m.model.Blur()
 			} else {
-				m.table.Focus()
+				m.model.Focus()
 			}
 		}
 	}
-	m.table, cmd = m.table.Update(msg)
+	m.model, cmd = m.model.Update(msg)
 	return m, cmd
 }
 
-func (m TableModel) View() tea.View {
-	return tea.NewView(baseStyle.Render(m.table.View()) + "\n  " + m.table.HelpView())
-}
-
-func getTable(rows []table.Row) (TableModel, error) {
-	t := table.New(
-		table.WithColumns(buildColumns(80)),
-		table.WithRows(rows),
-		table.WithFocused(true),
-	)
-
-	s := table.DefaultStyles()
-	s.Header = s.Header.
-		BorderStyle(lipgloss.NormalBorder()).
-		BorderForeground(lipgloss.Color("240")).
-		BorderBottom(true).
-		Bold(false).
-		Padding(0, 0) // remove default horizontal padding
-	s.Cell = s.Cell.
-		Padding(0, 0) // remove default horizontal padding
-	s.Selected = s.Selected.
-		Foreground(lipgloss.Color("229")).
-		Background(lipgloss.Color("57")).
-		Bold(false).
-		Padding(0, 0) // keep consistent with Cell
-	t.SetStyles(s)
-	return TableModel{table: t}, nil
-}
-
-func convertDetailsToRows(details station.DetailsMap) ([]table.Row, error) {
-	rows := make([]table.Row, 0, len(details))
-	for _, s := range details {
-		rows = append(rows, table.Row{s.Name, strconv.Itoa(s.Capacity), strconv.Itoa(s.NumBikesAvailable), strconv.Itoa(s.NumEBikesAvailable)})
-	}
-	return rows, nil
+func (m *TableView) View() tea.View {
+	return tea.NewView(baseStyle.Render(m.model.View()) + "\n  " + m.model.HelpView())
 }

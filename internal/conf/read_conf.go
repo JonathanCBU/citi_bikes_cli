@@ -7,12 +7,7 @@ import (
 	"github.com/BurntSushi/toml"
 )
 
-var dummyConfig = `
-# Card Collections
-favorites = ["MacDougal St & Prince St", "W Broadway & Spring St", "6 Ave & Broome St"]
-`
-
-const confPath string = ".config/bcli/bcli.toml"
+var confPath string = ".config/bcli/bcli.toml"
 
 type Config struct {
 	Favorites []string
