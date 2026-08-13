@@ -53,6 +53,7 @@ func getTableStyle() table.Styles {
 
 type TableView struct {
 	model         table.Model
+	cols          []column
 	width, height int
 }
 
@@ -67,7 +68,7 @@ func newTableView(cols []column, rows []table.Row) (*TableView, error) {
 	)
 
 	t.SetStyles(s)
-	return &TableView{model: t}, nil
+	return &TableView{model: t, cols: cols}, nil // store cols
 }
 
 func (m *TableView) SetSize(w, h int) {
@@ -75,7 +76,7 @@ func (m *TableView) SetSize(w, h int) {
 	m.height = h
 
 	innerWidth := w - borderWidth
-	innerHeight := h - borderHeight - 1 // -1 for help line
+	innerHeight := h - borderHeight - 1
 	if innerWidth < 0 {
 		innerWidth = 0
 	}
@@ -83,6 +84,7 @@ func (m *TableView) SetSize(w, h int) {
 		innerHeight = 0
 	}
 
+	m.model.SetColumns(getTableColumns(innerWidth, m.cols)) // recompute + apply
 	m.model.SetWidth(innerWidth)
 	m.model.SetHeight(innerHeight)
 }
